@@ -2,3 +2,8 @@
 *.mp4
 node_modules/
 test-results/
+
+# build output + zips (regenerate with tools/build.mjs)
+dist/
+paper-fury-*.zip
+__agent__/

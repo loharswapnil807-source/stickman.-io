@@ -2,7 +2,11 @@
   "background_color": "#202b28",
   "description": "Paper Fury is an open-source, keyboard-powered typing beat 'em up.",
   "display": "standalone",
-  "icons": [{"sizes":"any","src":"assets/icon.svg","type":"image/svg+xml","purpose":"any maskable"}],
+  "icons": [
+    {"src":"assets/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"},
+    {"src":"assets/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},
+    {"src":"assets/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+  ],
   "name": "Paper Fury — Keyboard Brawler",
   "scope": ".",
   "short_name": "Paper Fury",

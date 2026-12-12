@@ -1,6 +1,7 @@
-const CACHE = 'paper-fury-v3';
+const CACHE = 'paper-fury-v4';
 const APP_SHELL = [
   './', './index.html', './style.css', './game.js', './manifest.webmanifest', './assets/icon.svg',
+  './assets/icon-192.png', './assets/icon-512.png',
   './src/content.js', './src/engine.js', './src/renderer.js', './src/audio.js'
 ];
 self.addEventListener('install', event => {
