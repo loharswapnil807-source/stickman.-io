@@ -9,7 +9,13 @@ const viewport = $('viewport');
 const game = new Game(20260321);
 const renderer = new Renderer(canvas);
 const audio = new Audio();
-const state = { mode: 'arcade', stage: 0, difficulty: localStorage.getItem('paper-fury-difficulty') || 'normal', sound: localStorage.getItem('paper-fury-sound') !== 'off', reducedMotion: localStorage.getItem('paper-fury-motion') === 'reduced', theme: localStorage.getItem('paper-fury-theme') || 'dark', recordMode: 'arcade', bannerTimer: 0, messageTimer: 0, copiedTimer: 0 };
+// Storage can be unavailable (sandboxed iframe embeds, Safari private mode, some WebViews).
+// Fall back to in-memory settings so the game still boots instead of throwing at startup.
+const store = (() => {
+  try { const s = window.localStorage; s.getItem('__pf_probe'); return s; }
+  catch { const map = new Map(); return { getItem: k => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: k => map.delete(k) }; }
+})();
+const state = { mode: 'arcade', stage: 0, difficulty: store.getItem('paper-fury-difficulty') || 'normal', sound: store.getItem('paper-fury-sound') !== 'off', reducedMotion: store.getItem('paper-fury-motion') === 'reduced', theme: store.getItem('paper-fury-theme') || 'dark', recordMode: 'arcade', bannerTimer: 0, messageTimer: 0, copiedTimer: 0 };
 renderer.reducedMotion = state.reducedMotion;
 audio.enabled = state.sound;
 
@@ -22,17 +28,17 @@ let last = performance.now(), accumulator = 0, raf = 0;
 
 function setSoundButton() { $('sound-button').classList.toggle('muted', !state.sound); $('sound-button').setAttribute('aria-label', state.sound ? 'Mute sound' : 'Enable sound'); }
 function setThemeButton() { const light = state.theme === 'light'; document.documentElement.dataset.theme = state.theme; document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#edf2e7' : '#202b28'); $('theme-button').textContent = light ? '☾' : '☼'; $('theme-button').setAttribute('aria-label', light ? 'Switch to dark theme' : 'Switch to light theme'); $('theme-button').title = light ? 'Switch to dark theme' : 'Switch to light theme'; }
-function toggleTheme() { state.theme = state.theme === 'light' ? 'dark' : 'light'; localStorage.setItem('paper-fury-theme', state.theme); setThemeButton(); }
+function toggleTheme() { state.theme = state.theme === 'light' ? 'dark' : 'light'; store.setItem('paper-fury-theme', state.theme); setThemeButton(); }
 function openDialog(dialog) { if (!dialog.open) dialog.showModal(); }
 function closeDialog(dialog) { if (dialog.open) dialog.close(); }
 function announce(text) { $('announcer').textContent = text; }
 function setFooter(text) { $('footer-status').textContent = text; }
 function formatScore(value) { return String(Math.max(0, value | 0)).padStart(6, '0'); }
-function records() { try { return JSON.parse(localStorage.getItem('paper-fury-records') || '[]'); } catch { return []; } }
+function records() { try { return JSON.parse(store.getItem('paper-fury-records') || '[]'); } catch { return []; } }
 function saveRecord(result) {
   const list = records(); list.push({ ...result, at: Date.now() });
   list.sort((a, b) => b.score - a.score);
-  localStorage.setItem('paper-fury-records', JSON.stringify(list.slice(0, 50)));
+  store.setItem('paper-fury-records', JSON.stringify(list.slice(0, 50)));
 }
 function topRecord(mode) { return records().filter(record => record.mode === mode).sort((a, b) => b.score - a.score)[0]; }
 
@@ -148,7 +154,7 @@ function setMove(move) { game.selectMove(move); document.querySelectorAll('.move
 function pause() { if (game.status === 'playing') { if (state.mode === 'online') { showMessage('ONLINE MATCHES CANNOT PAUSE', 1.4); return; } game.pause(); openDialog(views.pause); setFooter('PAUSED · THE PAPER CAN WAIT'); } }
 function resume() { game.resume(); closeDialog(views.pause); canvas.focus(); setFooter(state.mode === 'training' ? 'THE DOJO IS OPEN' : state.mode === 'contest' ? `LOCAL DUEL · ${competition.players[competition.turn]}` : state.mode === 'online' ? 'ONLINE ROOM · LIVE RACE' : 'RUNNING · YOUR WORDS ARE YOUR WEAPONS'); }
 function populateRecords() { const list = $('record-list'); const rows = records().filter(record => record.mode === state.recordMode).sort((a, b) => b.score - a.score).slice(0, 10); list.innerHTML = rows.length ? rows.map((row, i) => `<li><span><strong>${String(i + 1).padStart(2, '0')}</strong><small>${row.name ? `${escapeHTML(row.name)} · ` : ''}${new Date(row.at).toLocaleDateString()} · ${escapeHTML(row.difficulty || 'normal')} · ${Number(row.accuracy) || 0}% accuracy</small></span><strong>${formatScore(row.score)}</strong></li>`).join('') : '<li class="empty-record">No receipts yet.<br>Make a scene and put your name on the wall.</li>'; }
-function toggleSound() { state.sound = !state.sound; audio.enabled = state.sound; localStorage.setItem('paper-fury-sound', state.sound ? 'on' : 'off'); if (state.sound) audio.unlock(); setSoundButton(); }
+function toggleSound() { state.sound = !state.sound; audio.enabled = state.sound; store.setItem('paper-fury-sound', state.sound ? 'on' : 'off'); if (state.sound) audio.unlock(); setSoundButton(); }
 function cleanName(value, fallback) { return String(value || '').trim().replace(/[^\w .'-]/g, '').slice(0, 18) || fallback; }
 function startLocalMatch() {
   competition.kind = 'local'; competition.players = [cleanName($('contest-p1').value, 'PLAYER ONE'), cleanName($('contest-p2').value, 'PLAYER TWO')]; competition.turn = 0; competition.results = []; competition.duration = 45; competition.seed = (Date.now() ^ 0x50465259) >>> 0;
@@ -234,7 +240,7 @@ $('play-button').addEventListener('click', () => start('arcade')); $('training-b
 $('sound-button').addEventListener('click', toggleSound); $('theme-button').addEventListener('click', toggleTheme); $('pause-button').addEventListener('click', pause); $('resume-button').addEventListener('click', resume); $('restart-button').addEventListener('click', () => { closeDialog(views.pause); start(state.mode === 'contest' ? 'contest' : game.mode); }); $('menu-button').addEventListener('click', showMenu);
 $('help-button').addEventListener('click', () => openDialog(views.help)); $('settings-button').addEventListener('click', () => openDialog(views.settings)); $('records-button').addEventListener('click', () => { populateRecords(); openDialog(views.records); });
 $('fullscreen-button').addEventListener('click', () => { const windowEl = document.querySelector('.game-window'); if (!document.fullscreenElement) windowEl.requestFullscreen?.(); else document.exitFullscreen?.(); });
-$('volume').addEventListener('input', event => { audio.setVolume(Number(event.target.value) / 100); }); $('difficulty').value = state.difficulty; $('difficulty').addEventListener('change', event => { state.difficulty = event.target.value; localStorage.setItem('paper-fury-difficulty', state.difficulty); }); $('reduced-motion').checked = state.reducedMotion; $('reduced-motion').addEventListener('change', event => { state.reducedMotion = event.target.checked; renderer.reducedMotion = state.reducedMotion; localStorage.setItem('paper-fury-motion', state.reducedMotion ? 'reduced' : 'full'); });
+$('volume').addEventListener('input', event => { audio.setVolume(Number(event.target.value) / 100); }); $('difficulty').value = state.difficulty; $('difficulty').addEventListener('change', event => { state.difficulty = event.target.value; store.setItem('paper-fury-difficulty', state.difficulty); }); $('reduced-motion').checked = state.reducedMotion; $('reduced-motion').addEventListener('change', event => { state.reducedMotion = event.target.checked; renderer.reducedMotion = state.reducedMotion; store.setItem('paper-fury-motion', state.reducedMotion ? 'reduced' : 'full'); });
 document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => { const dialog = $(button.dataset.close); closeDialog(dialog); if (dialog === views.online) stopOnline(); if (dialog === views.contest) competition.kind = null; }));
 $('help-training').addEventListener('click', () => { closeDialog(views.help); start('training'); }); $('again-button').addEventListener('click', () => { closeDialog(views.results); if (state.mode === 'contest') openDialog(views.contest); else start(game.mode); }); $('result-menu-button').addEventListener('click', showMenu);
 $('share-button').addEventListener('click', async () => { const text = `I scored ${formatScore(game.score)} in Paper Fury. ${game.bestCombo} hit combo, ${game.accuracy}% accuracy.`; try { await navigator.clipboard.writeText(text); $('share-button').textContent = 'Copied to clipboard'; setTimeout(() => $('share-button').textContent = 'Copy result', 1300); } catch { window.prompt('Copy your result:', text); } });
