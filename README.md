@@ -15,7 +15,7 @@ npm install
 npm run dev
 ```
 
-Open https://arc-4585.itch.io/beatem-up . A production build is simply the repository root and is deployed by the included GitHub Pages workflow.
+Open https://arc-4585.itch.io/paper-fury . A production build is simply the repository root and is deployed by the included GitHub Pages workflow.
 
 ## Controls
 
