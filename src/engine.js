@@ -29,7 +29,7 @@ export class Game {
     this.status = 'playing';
     this.input = { left: false, right: false, guard: false };
     this.events = [];
-    this.player = { x: 560, z: 0, face: 1, hp: 100, stamina: 100, pose: 'idle', poseTime: 0, poseDuration: 0, invulnerable: 0, hurt: 0, dodge: 0, dodgeCooldown: 0, guard: false, attack: null };
+    this.player = { x: 560, z: 0, face: 1, hp: 100, maxHp: 100, stamina: 100, pose: 'idle', poseTime: 0, poseDuration: 0, invulnerable: 0, hurt: 0, dodge: 0, dodgeCooldown: 0, guard: false, attack: null };
     this.enemies = [];
     this.nextId = 0;
     this.targetId = null;
@@ -239,9 +239,11 @@ export class Game {
     this.toSpawn = 2 + Math.min(4, this.wave) + Math.max(0, this.level - 1);
     this.intensity = 1 + (this.level - 1) * .12;
     this.spawnTime = 1.25;
-    this.player.hp = Math.min(100, this.player.hp + (this.wave === 1 ? 0 : 15));
+    // Completing a wave restores 25% of max health; a full bar stays unchanged.
+    const heal = this.wave === 1 ? 0 : Math.min(this.player.maxHp - this.player.hp, this.player.maxHp * .25);
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + (this.wave === 1 ? 0 : this.player.maxHp * .25));
     this.player.stamina = 100;
-    this.emit('wave', { title: `LEVEL ${this.level} · WAVE ${this.wave.toString().padStart(2, '0')}`, sub: this.wave % 3 === 0 ? 'Heavy company. Break their guard.' : this.level > 1 ? 'Sharper paper. Higher stakes.' : 'Make every word count.', level: this.level });
+    this.emit('wave', { title: `LEVEL ${this.level} · WAVE ${this.wave.toString().padStart(2, '0')}`, sub: this.wave % 3 === 0 ? 'Heavy company. Break their guard.' : this.level > 1 ? 'Sharper paper. Higher stakes.' : 'Make every word count.', level: this.level, heal });
     this.spawnEnemy(this.wave % 3 === 0 ? 'brute' : 'doodle', clamp(this.player.x + 260, 180, 1240));
     this.toSpawn--;
   }

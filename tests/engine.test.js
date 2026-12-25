@@ -77,6 +77,27 @@ test('word bags avoid repeats until the move vocabulary is exhausted', () => {
   assert.equal(new Set(words).size, words.length);
 });
 
+test('clearing a wave restores 25% health, capped at full', () => {
+  const game = new Game(19); game.start({ mode: 'arcade' });
+  assert.equal(game.player.hp, 100);
+  game.enemies = []; game.toSpawn = 0; game.waveWait = 0;
+  game.beginWave();
+  assert.equal(game.player.hp, 100, 'full health must stay unchanged');
+  assert.equal(game.drainEvents().find(e => e.type === 'wave').heal, 0);
+
+  game.player.hp = 40;
+  game.enemies = []; game.toSpawn = 0; game.waveWait = 0;
+  game.beginWave();
+  assert.equal(game.player.hp, 65, '40 + 25% of 100 should be 65');
+  assert.equal(game.drainEvents().find(e => e.type === 'wave').heal, 25);
+
+  game.player.hp = 90;
+  game.enemies = []; game.toSpawn = 0; game.waveWait = 0;
+  game.beginWave();
+  assert.equal(game.player.hp, 100, 'heal must cap at max health');
+  assert.equal(game.drainEvents().find(e => e.type === 'wave').heal, 10);
+});
+
 test('arcade intensity increases by level every three waves', () => {
   const game = new Game(18); game.start({ mode: 'arcade' });
   assert.equal(game.level, 1);

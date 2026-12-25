@@ -15,6 +15,12 @@ export class Audio {
     } catch { this.enabled = false; }
   }
   setVolume(value) { this.volume = value; if (this.master) this.master.gain.value = value * .3; }
+  // Short, rhythmic UI confirmation ticks (Nintendo-style "decide" feedback).
+  ui(primary = false) {
+    if (!this.context || !this.enabled || !this.volume) return;
+    if (primary) { this.tone(520, .045, 'triangle', .13, 760); this.tone(1040, .028, 'sine', .05, 820, .012); }
+    else this.tone(700, .026, 'triangle', .085, 520);
+  }
   tone(freq, duration = .08, type = 'sine', volume = .2, end = freq, delay = 0) {
     if (!this.context || !this.enabled || !this.volume) return;
     const now = this.context.currentTime + delay, osc = this.context.createOscillator(), gain = this.context.createGain();

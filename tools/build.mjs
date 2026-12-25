@@ -22,8 +22,10 @@ const FILES = [
   'sw.js',
   'manifest.webmanifest',
   'assets/icon.svg',
+  'assets/icon-180.png',
   'assets/icon-192.png',
   'assets/icon-512.png',
+  'assets/logo.png',
   'src/content.js',
   'src/engine.js',
   'src/renderer.js',
@@ -78,15 +80,11 @@ if (PORTAL) {
     'portal script injection');
   await writeFile(indexPath, html);
 
-  // 4) Skip service-worker registration on portals (iframes + stale cache risk).
+  // 4) Ensure service-worker registration stays disabled on portals (iframes + stale cache risk).
   const gamePath = path.join(OUT, 'game.js');
-  let game = await readFile(gamePath, 'utf8');
-  const swLine = "if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});";
-  if (!game.includes(swLine)) throw new Error('build: service-worker line not found');
-  game = mustReplace(game, swLine,
-    "if (!window.PORTAL_BUILD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});",
-    'service-worker guard');
-  await writeFile(gamePath, game);
+  const game = await readFile(gamePath, 'utf8');
+  const swGuard = "if (!window.PORTAL_BUILD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});";
+  if (!game.includes(swGuard)) throw new Error('build: service-worker guard not found');
 }
 
 // Portal-only support files (never present in clean builds).

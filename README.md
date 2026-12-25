@@ -70,6 +70,12 @@ Then open **`http://localhost:4173`** (override with `PORT=5000 npm run dev`).
 
 The **dojo** teaches the combat loop without damage or a time limit. **Arcade** has nine waves across three intensity levels. **90-second rush** scores as much style as possible before time expires. **2-player local** gives each player a 45-second pass-and-play turn, while **Online room** uses a peer-to-peer 45-second race with an invite code. Online results are saved locally and are not a globally verified leaderboard.
 
+## Play and install on your phone
+
+Paper Fury is an installable PWA. Open it in Chrome or Safari on your phone and use **Install on your phone** (Android/Chrome) or **Share → Add to Home Screen** (iOS). It works offline once loaded.
+
+On touch screens the game uses your phone's keyboard for words, with large on-screen buttons for movement, guard, dodge, target, and the four moves (1–4). Personal bests can be filtered by **All time**, **This week**, and **This month**; peer results from Online rooms are stored on each device and labeled as peer-reported.
+
 ## Architecture
 
 - `src/engine.js` — deterministic, fixed-step combat simulation.

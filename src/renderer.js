@@ -28,10 +28,15 @@ export class Renderer {
   }
 
   resize() {
-    const width = this.canvas.clientWidth || WIDTH;
+    const width = Math.max(1, this.canvas.clientWidth || WIDTH);
+    const height = Math.max(1, this.canvas.clientHeight || Math.round(width * HEIGHT / WIDTH));
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.canvas.width = Math.round(width * this.dpr);
-    this.canvas.height = Math.round(width * HEIGHT / WIDTH * this.dpr);
+    this.canvas.height = Math.round(height * this.dpr);
+    // Fit the 1440x810 world into any viewport without stretching the fighters.
+    this.scale = Math.min(width / WIDTH, height / HEIGHT);
+    this.offsetX = (width - WIDTH * this.scale) / 2;
+    this.offsetY = (height - HEIGHT * this.scale) / 2;
   }
 
   makeBackground(id) {
@@ -173,9 +178,13 @@ export class Renderer {
   reset() { this.particles = []; this.labels = []; this.rings = []; this.ghosts = []; this.shake = 0; this.flash = 0; }
 
   render(game, menuStage = 0) {
-    const c = this.c, scale = this.canvas.width / WIDTH;
-    c.setTransform(scale, 0, 0, scale, 0, 0);
+    const c = this.c;
+    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    c.fillStyle = '#202b28';
+    c.fillRect(0, 0, this.canvas.width / this.dpr, this.canvas.height / this.dpr);
     c.save();
+    c.translate(this.offsetX, this.offsetY);
+    c.scale(this.scale, this.scale);
     const shake = this.reducedMotion ? 0 : this.shake;
     c.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
     c.drawImage(this.backgrounds[game.status === 'menu' ? menuStage : game.stage], -8, -8, WIDTH + 16, HEIGHT + 16);

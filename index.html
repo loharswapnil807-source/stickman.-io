@@ -2,19 +2,23 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#202b28">
   <meta name="description" content="Your keyboard. Their problem. An open-source typing beat ’em up with paper fighters, creative combos, and a little desktop nostalgia.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="assets/icon-180.png">
   <title>Paper Fury — a keyboard-powered brawler</title>
-  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="manifest" href="manifest.webmanifest?v9">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <a class="skip-link" href="#play-button">Skip to play</a>
   <div class="desktop">
     <header class="desktop-bar">
-      <a class="brand" href="./" aria-label="Paper Fury home"><span class="brand-mark" aria-hidden="true">pf<span>↗</span></span><span>PAPER FURY<small>keyboard-powered chaos</small></span></a>
+      <a class="brand" href="./" aria-label="Paper Fury home"><span class="brand-mark" aria-hidden="true"><img src="assets/icon-192.png" alt=""></span><span>PAPER FURY<small>keyboard-powered chaos</small></span></a>
       <div class="desktop-status"><span class="status-dot"></span> LOCAL SESSION <span class="separator">/</span> NO DOWNLOAD NEEDED</div>
       <button class="icon-button sound-button" id="sound-button" aria-label="Mute sound" title="Toggle sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4 5 9H2v6h3l6 5zM15 8c3 2 3 6 0 8m3-11c5 4 5 10 0 14"/></svg></button>
       <button class="icon-button theme-button" id="theme-button" aria-label="Switch to light theme" title="Switch to light theme"><span aria-hidden="true">☼</span></button>
@@ -37,7 +41,7 @@
           <section class="menu-screen" id="menu-screen" aria-labelledby="game-title">
             <div class="menu-content">
               <div class="eyebrow"><span class="pixel-star">✳</span> A LITTLE NOSTALGIA. A LOT OF VIOLENCE.</div>
-              <h1 id="game-title">PAPER<br><span>FURY</span><span class="title-period">.</span></h1>
+              <h1 id="game-title" class="brand-logo"><button type="button" id="logo-button" class="logo-button" aria-label="Paper Fury"><img src="assets/logo.png" alt="" width="800" height="489" aria-hidden="true"></button><span class="sr-only">PAPER FURY</span></h1>
               <div class="title-caption"><span>TYPE FAST.</span><span>HIT HARD.</span><span>LOOK GOOD.</span></div>
               <p class="menu-intro">A love letter to stick-figure fights and late-night<br class="desktop-break"> computer time. Your words are your weapons.</p>
               <div class="menu-main-actions">
@@ -50,6 +54,10 @@
               <div class="menu-multiplayer" aria-label="Multiplayer modes">
                 <button id="local-button"><span aria-hidden="true">⚔</span> 2-player local</button>
                 <button id="online-button"><span aria-hidden="true">↗</span> Online room</button>
+              </div>
+              <div class="menu-install">
+                <button id="install-button" class="install-button hidden"><span aria-hidden="true">↧</span> Install on your phone</button>
+                <p id="install-hint" class="install-hint hidden">To install: tap Share <span aria-hidden="true">↗</span> then “Add to Home Screen”.</p>
               </div>
               <div class="stage-picker" role="group" aria-label="Choose starting world">
                 <span class="stage-label">YOUR DESKTOP</span>
@@ -83,13 +91,28 @@
             </div>
           </div>
           <button class="pause-button hidden" id="pause-button" aria-label="Pause game"><span aria-hidden="true">Ⅱ</span> <kbd>ESC</kbd></button>
-          <div class="loading-screen" id="loading-screen"><span class="brand-mark">pf↗</span><strong>FOLDING YOUR WORLD…</strong><small id="loading-detail">Warming up the keyboard.</small></div>
+          <div class="loading-screen" id="loading-screen"><span class="brand-mark" aria-hidden="true"><img src="assets/icon-192.png" alt=""></span><strong>FOLDING YOUR WORLD…</strong><small id="loading-detail">Warming up the keyboard.</small></div>
         </div>
 
         <div class="window-footer" id="window-footer"><div><span class="footer-dot"></span><span id="footer-status">READY WHEN YOU ARE</span></div><span id="control-hints"><kbd>A–Z</kbd> TYPE <span>·</span> <kbd>1–4</kbd> COMBO <span>·</span> <kbd>SPACE</kbd> DODGE</span><span class="version">v2.0 / OPEN SOURCE</span></div>
       </section>
 
-      <div class="touch-controls hidden" id="touch-controls"><div class="touch-movement"><button data-hold="left" aria-label="Move left">←</button><button data-hold="right" aria-label="Move right">→</button><button id="touch-dodge">Dodge</button><button data-hold="guard">Guard</button><button id="touch-target">Target</button></div><label for="touch-type">Mobile keyboard <input id="touch-type" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Tap here, then type the word"></label></div>
+      <div class="touch-controls hidden" id="touch-controls">
+        <div class="touch-movement" role="group" aria-label="Movement and defense">
+          <button data-hold="left" aria-label="Move left">←</button>
+          <button data-hold="right" aria-label="Move right">→</button>
+          <button id="touch-dodge" aria-label="Dodge">Dodge</button>
+          <button data-hold="guard" aria-label="Hold to guard">Guard</button>
+          <button id="touch-target" aria-label="Cycle target">Target</button>
+        </div>
+        <div class="touch-moves" role="group" aria-label="Select attack">
+          <button data-touch-move="jab" class="selected" aria-pressed="true"><kbd>1</kbd> Rush</button>
+          <button data-touch-move="heavy" aria-pressed="false"><kbd>2</kbd> Breaker</button>
+          <button data-touch-move="launch" aria-pressed="false"><kbd>3</kbd> Skyward</button>
+          <button data-touch-move="slam" aria-pressed="false"><kbd>4</kbd> Full stop</button>
+        </div>
+        <label for="touch-type"><span>Type the word</span> <input id="touch-type" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Type word · Space = dodge"></label>
+      </div>
 
       <div class="below-game"><p><span class="keyboard-outline" aria-hidden="true">⌨</span> Best experienced with a real keyboard. And a little attitude.</p><a href="https://github.com/loharswapnil807-source/stickman-with-change-s" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16"/></svg> MAKE IT YOURS <span aria-hidden="true">↗</span></a></div>
       <div class="sr-only" aria-live="polite" id="announcer"></div>
@@ -104,7 +127,7 @@
 
   <dialog id="settings-dialog" class="panel-dialog">
     <div class="dialog-titlebar"><span>preferences.ini</span><button data-close="settings-dialog" aria-label="Close settings">×</button></div>
-    <div class="dialog-body"><span class="eyebrow">MAKE YOURSELF AT HOME.</span><h2>YOUR RULES<span class="lime-text">.</span></h2><label class="setting-row" for="difficulty"><span>Difficulty<small>Applies to your next run.</small></span><select id="difficulty"><option value="chill">Chill</option><option value="normal">Normal</option><option value="fierce">Fierce</option></select></label><label class="setting-row" for="volume"><span>Sound volume<small>Handmade hits. All synthesized.</small></span><input id="volume" type="range" min="0" max="100" value="45"></label><label class="setting-row" for="reduced-motion"><span>Reduced motion<small>No screen shake or idle demo animation.</small></span><input id="reduced-motion" type="checkbox"></label><p class="settings-note">Settings and personal bests are saved on this device. During a fight, move with ← →, dodge with Space, and hold Shift to guard.</p><button class="primary-button" data-close="settings-dialog">LOOKS GOOD <span>↗</span></button></div>
+    <div class="dialog-body"><span class="eyebrow">MAKE YOURSELF AT HOME.</span><h2>YOUR RULES<span class="lime-text">.</span></h2><label class="setting-row" for="difficulty"><span>Difficulty<small>Applies to your next run.</small></span><select id="difficulty"><option value="chill">Chill</option><option value="normal">Normal</option><option value="fierce">Fierce</option></select></label><label class="setting-row" for="volume"><span>Sound volume<small>Handmade hits. All synthesized.</small></span><input id="volume" type="range" min="0" max="100" value="45"></label><label class="setting-row" for="reduced-motion"><span>Reduced motion<small>No screen shake or idle demo animation.</small></span><input id="reduced-motion" type="checkbox"></label><p class="settings-note">Settings and personal bests are saved on this device. During a fight, move with ← →, dodge with Space, and hold Shift to guard. On a phone, tap the space bar to dodge.</p><button class="primary-button" data-close="settings-dialog">LOOKS GOOD <span>↗</span></button></div>
   </dialog>
 
   <dialog id="help-dialog" class="panel-dialog wide-dialog">
@@ -134,7 +157,7 @@
 
   <dialog id="records-dialog" class="panel-dialog">
     <div class="dialog-titlebar"><span>the_receipts.txt</span><button data-close="records-dialog" aria-label="Close personal bests">×</button></div>
-    <div class="dialog-body"><span class="eyebrow">PROOF OF A GOOD TIME.</span><h2>YOUR BEST<br><em>WORK.</em></h2><div class="record-tabs" role="group" aria-label="Record mode"><button data-record-mode="arcade" class="selected" aria-pressed="true">Arcade</button><button data-record-mode="time" aria-pressed="false">90-second rush</button><button data-record-mode="contest" aria-pressed="false">Local duel</button><button data-record-mode="online" aria-pressed="false">Online</button></div><ol id="record-list" class="record-list"></ol><p class="settings-note">Local records · difficulty shown per run · your top 10 in each mode. Online scores are peer-reported and stored on this device.</p><button class="primary-button" data-close="records-dialog">BACK TO IT <span>↗</span></button></div>
+    <div class="dialog-body"><span class="eyebrow">PROOF OF A GOOD TIME.</span><h2>YOUR BEST<br><em>WORK.</em></h2><div class="record-tabs" role="group" aria-label="Record mode"><button data-record-mode="arcade" class="selected" aria-pressed="true">Arcade</button><button data-record-mode="time" aria-pressed="false">90-second rush</button><button data-record-mode="contest" aria-pressed="false">Local duel</button><button data-record-mode="online" aria-pressed="false">Online</button></div><div class="period-tabs" role="group" aria-label="Record period"><button data-record-period="all" class="selected" aria-pressed="true">All time</button><button data-record-period="week" aria-pressed="false">This week</button><button data-record-period="month" aria-pressed="false">This month</button></div><p class="period-label" id="period-label">ALL TIME · TOP 10</p><ol id="record-list" class="record-list"></ol><p class="settings-note">Local records · difficulty shown per run · your top 10 in each mode and period. Online scores are peer-reported and stored on this device.</p><button class="primary-button" data-close="records-dialog">BACK TO IT <span>↗</span></button></div>
   </dialog>
   <noscript><div class="noscript">Paper Fury needs JavaScript to run. Enable it, then reload this page.</div></noscript>
   <script type="module" src="game.js"></script>

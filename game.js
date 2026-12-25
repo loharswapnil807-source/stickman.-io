@@ -15,7 +15,8 @@ const store = (() => {
   try { const s = window.localStorage; s.getItem('__pf_probe'); return s; }
   catch { const map = new Map(); return { getItem: k => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: k => map.delete(k) }; }
 })();
-const state = { mode: 'arcade', stage: 0, difficulty: store.getItem('paper-fury-difficulty') || 'normal', sound: store.getItem('paper-fury-sound') !== 'off', reducedMotion: store.getItem('paper-fury-motion') === 'reduced', theme: store.getItem('paper-fury-theme') || 'dark', recordMode: 'arcade', bannerTimer: 0, messageTimer: 0, copiedTimer: 0 };
+const state = { mode: 'arcade', stage: 0, difficulty: store.getItem('paper-fury-difficulty') || 'normal', sound: store.getItem('paper-fury-sound') !== 'off', reducedMotion: store.getItem('paper-fury-motion') === 'reduced', theme: store.getItem('paper-fury-theme') || 'dark', recordMode: 'arcade', recordPeriod: 'all', bannerTimer: 0, messageTimer: 0, copiedTimer: 0 };
+const isTouch = () => 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 renderer.reducedMotion = state.reducedMotion;
 audio.enabled = state.sound;
 
@@ -23,7 +24,7 @@ const views = { menu: $('menu-screen'), hud: $('game-hud'), dock: $('prompt-dock
 const stageNames = ['HILLSIDE', 'DESKSPACE', 'AFTERHOURS'];
 const keyToMove = { '1': 'jab', '2': 'heavy', '3': 'launch', '4': 'slam' };
 const competition = { kind: null, players: [], turn: 0, results: [], duration: 45, seed: 20260321 };
-const net = { peer: null, conn: null, role: null, code: '', timer: null, waitTimer: null, startTimer: null, rival: null, done: null };
+const net = { peer: null, conn: null, role: null, code: '', timer: null, waitTimer: null, startTimer: null, countdownTimer: null, rival: null, done: null };
 let last = performance.now(), accumulator = 0, raf = 0;
 
 function setSoundButton() { $('sound-button').classList.toggle('muted', !state.sound); $('sound-button').setAttribute('aria-label', state.sound ? 'Mute sound' : 'Enable sound'); }
@@ -33,14 +34,57 @@ function openDialog(dialog) { if (!dialog.open) dialog.showModal(); }
 function closeDialog(dialog) { if (dialog.open) dialog.close(); }
 function announce(text) { $('announcer').textContent = text; }
 function setFooter(text) { $('footer-status').textContent = text; }
+function spawnRipple(button, x, y) {
+  if (state.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const rect = button.getBoundingClientRect();
+  const size = Math.max(rect.width, rect.height) * 2.2;
+  const ripple = document.createElement('span');
+  ripple.className = 'pf-ripple';
+  ripple.style.width = ripple.style.height = `${size}px`;
+  ripple.style.left = `${Number.isFinite(x) ? x - rect.left : rect.width / 2}px`;
+  ripple.style.top = `${Number.isFinite(y) ? y - rect.top : rect.height / 2}px`;
+  button.appendChild(ripple);
+  ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
+  setTimeout(() => ripple.remove(), 600);
+}
+function buttonFeedback(button, x, y, primary = false) {
+  audio.unlock(); audio.ui(primary);
+  spawnRipple(button, x, y);
+}
 function formatScore(value) { return String(Math.max(0, value | 0)).padStart(6, '0'); }
 function records() { try { return JSON.parse(store.getItem('paper-fury-records') || '[]'); } catch { return []; } }
 function saveRecord(result) {
   const list = records(); list.push({ ...result, at: Date.now() });
   list.sort((a, b) => b.score - a.score);
-  store.setItem('paper-fury-records', JSON.stringify(list.slice(0, 50)));
+  store.setItem('paper-fury-records', JSON.stringify(list.slice(0, 200)));
 }
 function topRecord(mode) { return records().filter(record => record.mode === mode).sort((a, b) => b.score - a.score)[0]; }
+function periodKey(timestamp, period) {
+  const date = new Date(timestamp || Date.now());
+  if (period === 'month') return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+  if (period === 'week') {
+    const utc = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    const day = utc.getUTCDay() || 7;
+    utc.setUTCDate(utc.getUTCDate() + 4 - day);
+    const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+    const week = Math.ceil(((utc - yearStart) / 86400000 + 1) / 7);
+    return `${utc.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+  }
+  return 'ALL TIME';
+}
+function periodMatches(record, period) {
+  if (period === 'all') return true;
+  const now = Date.now();
+  if (period === 'week') {
+    const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    return record.at >= start.getTime();
+  }
+  if (period === 'month') {
+    const start = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    return record.at >= start.getTime();
+  }
+  return true;
+}
 
 function showMenu() {
   stopOnline();
@@ -50,6 +94,7 @@ function showMenu() {
   views.menu.classList.remove('hidden'); views.hud.classList.add('hidden'); views.dock.classList.add('hidden'); views.training.classList.add('hidden'); views.pauseButton.classList.add('hidden'); views.touch.classList.add('hidden');
   $('window-file').textContent = STAGES[state.stage].file; setFooter('READY WHEN YOU ARE'); renderer.reset();
   document.body.classList.remove('playing');
+  resizeViewport();
   renderer.render(game, state.stage);
 }
 
@@ -60,8 +105,10 @@ function start(mode = 'arcade', options = {}) {
   const seed = options.seed ?? (mode === 'contest' ? (competition.seed + competition.turn) >>> 0 : null);
   state.mode = mode; game.start({ mode: engineMode, difficulty: state.difficulty, stage: state.stage, duration, seed });
   views.menu.classList.add('hidden'); views.hud.classList.remove('hidden'); views.dock.classList.remove('hidden'); views.pauseButton.classList.remove('hidden');
-  views.training.classList.toggle('hidden', mode !== 'training'); views.touch.classList.toggle('hidden', !('ontouchstart' in window || navigator.maxTouchPoints));
-  $('window-file').textContent = STAGES[state.stage].file; document.body.classList.add('playing'); canvas.focus(); renderer.reset();
+  views.training.classList.toggle('hidden', mode !== 'training'); views.touch.classList.toggle('hidden', !isTouch());
+  $('window-file').textContent = STAGES[state.stage].file; document.body.classList.add('playing'); renderer.resize();
+  if (!isTouch()) canvas.focus(); else setTimeout(focusTouchInput, 60);
+  renderer.reset();
   setFooter(mode === 'training' ? 'THE DOJO IS OPEN' : mode === 'time' ? 'RUSH MODE · 90 SECONDS' : mode === 'contest' ? `LOCAL DUEL · ${competition.players[competition.turn]}` : mode === 'online' ? 'ONLINE ROOM · LIVE RACE' : 'RUNNING · YOUR WORDS ARE YOUR WEAPONS');
   updateUI(); announce(mode === 'training' ? 'Training started. Type the displayed word to attack.' : mode === 'contest' ? `${competition.players[competition.turn]} turn started.` : mode === 'online' ? 'Online race started. Type the displayed word to attack.' : 'Arcade run started. Type the displayed word to attack.');
 }
@@ -81,7 +128,7 @@ function updateUI() {
   $('stamina-fill').style.width = `${p.stamina}%`; $('score').textContent = formatScore(game.score); $('style-fill').style.width = `${game.style}%`; $('style-rank').textContent = game.rank; $('style-rank').dataset.rank = game.rank;
   $('run-label').textContent = game.mode === 'training' ? `THE DOJO / ${String(game.lesson + 1).padStart(2, '0')}` : `LEVEL ${String(game.level).padStart(2, '0')} · ${stageNames[game.stage]} / WAVE ${String(game.wave).padStart(2, '0')}`;
   $('run-value').textContent = state.mode === 'contest' ? `${competition.players[competition.turn] || 'PLAYER'} · ${Math.ceil(game.remaining)} SEC` : state.mode === 'online' ? `${Math.ceil(game.remaining)} SECONDS` : game.mode === 'time' ? `${Math.ceil(game.remaining)} SECONDS` : game.mode === 'training' ? 'FREE PRACTICE' : game.wave >= 9 ? 'FINAL SCENE' : 'MAKE A SCENE';
-  $('run-detail').textContent = game.mode === 'training' ? 'No damage. No timer. Find your flow.' : state.mode === 'contest' ? 'Pass the keyboard when the timer ends.' : state.mode === 'online' ? `Racing ${net.rival?.name || 'an opponent'} · peer match` : game.mode === 'time' ? 'How much style can you fit in?' : `${Math.max(0, 9 - game.wave)} waves remain. Keep moving.`;
+  $('run-detail').textContent = game.mode === 'training' ? 'No damage. No timer. Find your flow.' : state.mode === 'contest' ? 'Pass the keyboard when the timer ends.' : state.mode === 'online' ? `Racing ${net.rival?.name || 'an opponent'}${Number.isFinite(net.rival?.score) ? ` · ${formatScore(net.rival.score)}` : ''} · peer match` : game.mode === 'time' ? 'How much style can you fit in?' : `${Math.max(0, 9 - game.wave)} waves remain. Keep moving.`;
   $('combo-label').textContent = game.combo > 1 ? `${game.combo} HIT FLOW · ${game.rank} STYLE` : game.style > 0 ? 'KEEP IT INTERESTING' : 'FIND YOUR FLOW';
   updateWord();
   if (game.mode === 'training') updateLesson();
@@ -97,7 +144,7 @@ function showMessage(text, duration = 1.6) { $('combat-message').textContent = t
 
 function hideCombatViews() { views.hud.classList.add('hidden'); views.dock.classList.add('hidden'); views.pauseButton.classList.add('hidden'); views.training.classList.add('hidden'); views.touch.classList.add('hidden'); }
 function showLocalPass() {
-  $('pass-player').textContent = `${competition.players[1]} · YOUR TURN`;
+  $('pass-player').textContent = `${competition.players[competition.turn]} · YOUR TURN`;
   closeDialog(views.pause); hideCombatViews(); setFooter('LOCAL DUEL · SWAP SEATS'); openDialog(views.pass);
 }
 function finishLocalCompetition(result) {
@@ -120,7 +167,7 @@ function finishLocalCompetition(result) {
 function handleEvents() {
   for (const event of game.drainEvents()) {
     audio.play(event); renderer.onEvent(event);
-    if (event.type === 'wave') showBanner(event.title, event.sub);
+    if (event.type === 'wave') { showBanner(event.title, event.sub); if (event.heal > 0) showMessage(`+${Math.round(event.heal)}% HEALTH RESTORED`, 2); }
     if (event.type === 'hit' && event.label) showMessage(event.label, .72);
     if (event.type === 'invalid' || event.type === 'whiff') showMessage(game.tip || 'MOVE CLOSER', 1.2);
     if (event.type === 'typo') { showMessage('WRONG WORD · STAY SHARP', .55); announce('Wrong letter.'); }
@@ -150,10 +197,29 @@ function stepFrame(now) {
 }
 
 function setStage(stage) { state.stage = stage; document.querySelectorAll('.stage-option').forEach(button => { const selected = Number(button.dataset.stage) === stage; button.classList.toggle('selected', selected); button.setAttribute('aria-pressed', String(selected)); }); $('window-file').textContent = STAGES[stage].file; renderer.render(game, state.stage); }
-function setMove(move) { game.selectMove(move); document.querySelectorAll('.move').forEach(button => { const selected = button.dataset.move === game.move; button.classList.toggle('selected', selected); button.setAttribute('aria-pressed', String(selected)); }); updateUI(); }
+function setMove(move) {
+  game.selectMove(move);
+  document.querySelectorAll('.move, .touch-moves button').forEach(button => {
+    const selected = (button.dataset.move || button.dataset.touchMove) === game.move;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  updateUI();
+}
+function focusTouchInput() { if (!views.touch.classList.contains('hidden')) $('touch-type').focus({ preventScroll: true }); }
+function resizeViewport() {
+  const height = window.visualViewport?.height || window.innerHeight;
+  document.documentElement.style.setProperty('--app-height', `${Math.round(height)}px`);
+  renderer.resize();
+}
 function pause() { if (game.status === 'playing') { if (state.mode === 'online') { showMessage('ONLINE MATCHES CANNOT PAUSE', 1.4); return; } game.pause(); openDialog(views.pause); setFooter('PAUSED · THE PAPER CAN WAIT'); } }
 function resume() { game.resume(); closeDialog(views.pause); canvas.focus(); setFooter(state.mode === 'training' ? 'THE DOJO IS OPEN' : state.mode === 'contest' ? `LOCAL DUEL · ${competition.players[competition.turn]}` : state.mode === 'online' ? 'ONLINE ROOM · LIVE RACE' : 'RUNNING · YOUR WORDS ARE YOUR WEAPONS'); }
-function populateRecords() { const list = $('record-list'); const rows = records().filter(record => record.mode === state.recordMode).sort((a, b) => b.score - a.score).slice(0, 10); list.innerHTML = rows.length ? rows.map((row, i) => `<li><span><strong>${String(i + 1).padStart(2, '0')}</strong><small>${row.name ? `${escapeHTML(row.name)} · ` : ''}${new Date(row.at).toLocaleDateString()} · ${escapeHTML(row.difficulty || 'normal')} · ${Number(row.accuracy) || 0}% accuracy</small></span><strong>${formatScore(row.score)}</strong></li>`).join('') : '<li class="empty-record">No receipts yet.<br>Make a scene and put your name on the wall.</li>'; }
+function populateRecords() {
+  const list = $('record-list');
+  $('period-label').textContent = state.recordPeriod === 'all' ? 'ALL TIME · TOP 10' : `${state.recordPeriod.toUpperCase()} ${periodKey(Date.now(), state.recordPeriod)} · TOP 10`;
+  const rows = records().filter(record => record.mode === state.recordMode && periodMatches(record, state.recordPeriod)).sort((a, b) => b.score - a.score).slice(0, 10);
+  list.innerHTML = rows.length ? rows.map((row, i) => `<li><span><strong>${String(i + 1).padStart(2, '0')}</strong><small>${row.name ? `${escapeHTML(row.name)}${row.peer ? ' · peer score' : ''} · ` : ''}${new Date(row.at).toLocaleDateString()} · ${escapeHTML(row.difficulty || 'normal')} · ${Number(row.accuracy) || 0}% accuracy</small></span><strong>${formatScore(row.score)}</strong></li>`).join('') : '<li class="empty-record">No receipts yet.<br>Make a scene and put your name on the wall.</li>';
+}
 function toggleSound() { state.sound = !state.sound; audio.enabled = state.sound; store.setItem('paper-fury-sound', state.sound ? 'on' : 'off'); if (state.sound) audio.unlock(); setSoundButton(); }
 function cleanName(value, fallback) { return String(value || '').trim().replace(/[^\w .'-]/g, '').slice(0, 18) || fallback; }
 function startLocalMatch() {
@@ -178,23 +244,30 @@ function loadPeer() {
 function roomCode() { const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array.from({ length: 5 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join(''); }
 function sendOnline(message) { try { net.conn?.send({ version: 2, ...message }); } catch { onlineStatus('Connection interrupted. Try the room again.'); } }
 function stopOnline() {
-  clearInterval(net.timer); clearTimeout(net.waitTimer); clearTimeout(net.startTimer);
+  clearInterval(net.timer); clearInterval(net.countdownTimer); clearTimeout(net.waitTimer); clearTimeout(net.startTimer);
   try { net.conn?.close(); net.peer?.destroy(); } catch {}
   net.peer = null; net.conn = null; net.role = null; net.code = ''; net.rival = null; net.done = null;
 }
 function onlineSnapshot(result) { return { name: net.myName, score: Number(result.score) || 0, combo: Number(result.combo) || 0, accuracy: Number(result.accuracy) || 0, kills: Number(result.kills) || 0, duration: Number(result.duration) || 0 }; }
-function validateOnlineSnapshot(snapshot) { return snapshot && typeof snapshot.name === 'string' && Number.isFinite(snapshot.score) && Number.isFinite(snapshot.combo) && Number.isFinite(snapshot.accuracy) && snapshot.score >= 0 && snapshot.score <= 99999999 && snapshot.combo >= 0 && snapshot.accuracy >= 0 && snapshot.accuracy <= 100; }
+function validateOnlineSnapshot(snapshot) { return snapshot && typeof snapshot.name === 'string' && Number.isFinite(snapshot.score) && Number.isFinite(snapshot.combo) && Number.isFinite(snapshot.accuracy) && Number.isFinite(snapshot.kills) && Number.isFinite(snapshot.duration) && snapshot.score >= 0 && snapshot.score <= 99999999 && snapshot.combo >= 0 && snapshot.accuracy >= 0 && snapshot.accuracy <= 100 && snapshot.kills >= 0 && snapshot.duration >= 0; }
 function scheduleOnlineStart(startAt, seed = competition.seed) {
-  clearTimeout(net.startTimer); competition.kind = 'online'; competition.players = [net.myName]; competition.turn = 0; competition.results = []; competition.duration = 45; competition.seed = Number(seed) >>> 0 || 1;
+  clearTimeout(net.startTimer); clearInterval(net.countdownTimer);
+  competition.kind = 'online'; competition.players = [net.myName]; competition.turn = 0; competition.results = []; competition.duration = 45; competition.seed = Number(seed) >>> 0 || 1;
   const delay = Math.max(0, Number(startAt) - Date.now());
-  onlineStatus(`Match starts in ${Math.max(1, Math.ceil(delay / 1000))}…`);
-  net.startTimer = setTimeout(() => { closeDialog(views.online); start('online', { duration: competition.duration, seed: competition.seed }); net.timer = setInterval(() => sendOnline({ type: 'tick', snapshot: onlineSnapshot({ score: game.score, combo: game.bestCombo, accuracy: game.accuracy, kills: game.kills, duration: game.elapsed }) }), 500); }, delay);
+  const countdown = () => onlineStatus(`Match starts in ${Math.max(1, Math.ceil((startAt - Date.now()) / 1000))}…`);
+  countdown(); net.countdownTimer = setInterval(countdown, 250);
+  net.startTimer = setTimeout(() => {
+    clearInterval(net.countdownTimer); closeDialog(views.online);
+    start('online', { duration: competition.duration, seed: competition.seed });
+    net.timer = setInterval(() => sendOnline({ type: 'tick', snapshot: onlineSnapshot({ score: game.score, combo: game.bestCombo, accuracy: game.accuracy, kills: game.kills, duration: game.elapsed }) }), 500);
+  }, delay);
 }
 function finishOnlineMatch(timeout = false) {
   clearInterval(net.timer); clearTimeout(net.waitTimer);
   const local = net.done || onlineSnapshot({ score: game.score, combo: game.bestCombo, accuracy: game.accuracy, kills: game.kills, duration: game.elapsed });
   const rival = net.rival;
   saveRecord({ ...local, mode: 'online', difficulty: state.difficulty, at: Date.now() });
+  if (rival && validateOnlineSnapshot(rival)) saveRecord({ ...rival, mode: 'online', difficulty: state.difficulty, peer: true, at: Date.now() });
   state.recordMode = 'online';
   const rivalScore = rival?.score ?? -1;
   const winner = !timeout && rival ? (local.score === rivalScore ? 'DRAW' : local.score > rivalScore ? net.myName : rival.name) : null;
@@ -235,17 +308,53 @@ async function joinOnlineRoom() {
 }
 
 document.querySelectorAll('.stage-option').forEach(button => button.addEventListener('click', () => setStage(Number(button.dataset.stage))));
-document.querySelectorAll('.move').forEach(button => button.addEventListener('click', () => { audio.unlock(); setMove(button.dataset.move); }));
+document.querySelectorAll('.move, .touch-moves button').forEach(button => button.addEventListener('click', () => { audio.unlock(); setMove(button.dataset.move || button.dataset.touchMove); if (isTouch()) focusTouchInput(); }));
 $('play-button').addEventListener('click', () => start('arcade')); $('training-button').addEventListener('click', () => start('training')); $('time-button').addEventListener('click', () => start('time')); $('local-button').addEventListener('click', () => openDialog(views.contest)); $('contest-start').addEventListener('click', startLocalMatch); $('pass-button').addEventListener('click', continueLocalTurn); $('pass-cancel').addEventListener('click', cancelLocalMatch); $('online-button').addEventListener('click', () => openDialog(views.online)); $('online-create').addEventListener('click', createOnlineRoom); $('online-join').addEventListener('click', joinOnlineRoom);
 $('sound-button').addEventListener('click', toggleSound); $('theme-button').addEventListener('click', toggleTheme); $('pause-button').addEventListener('click', pause); $('resume-button').addEventListener('click', resume); $('restart-button').addEventListener('click', () => { closeDialog(views.pause); start(state.mode === 'contest' ? 'contest' : game.mode); }); $('menu-button').addEventListener('click', showMenu);
 $('help-button').addEventListener('click', () => openDialog(views.help)); $('settings-button').addEventListener('click', () => openDialog(views.settings)); $('records-button').addEventListener('click', () => { populateRecords(); openDialog(views.records); });
 $('fullscreen-button').addEventListener('click', () => { const windowEl = document.querySelector('.game-window'); if (!document.fullscreenElement) windowEl.requestFullscreen?.(); else document.exitFullscreen?.(); });
 $('volume').addEventListener('input', event => { audio.setVolume(Number(event.target.value) / 100); }); $('difficulty').value = state.difficulty; $('difficulty').addEventListener('change', event => { state.difficulty = event.target.value; store.setItem('paper-fury-difficulty', state.difficulty); }); $('reduced-motion').checked = state.reducedMotion; $('reduced-motion').addEventListener('change', event => { state.reducedMotion = event.target.checked; renderer.reducedMotion = state.reducedMotion; store.setItem('paper-fury-motion', state.reducedMotion ? 'reduced' : 'full'); });
 document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => { const dialog = $(button.dataset.close); closeDialog(dialog); if (dialog === views.online) stopOnline(); if (dialog === views.contest) competition.kind = null; }));
-$('help-training').addEventListener('click', () => { closeDialog(views.help); start('training'); }); $('again-button').addEventListener('click', () => { closeDialog(views.results); if (state.mode === 'contest') openDialog(views.contest); else start(game.mode); }); $('result-menu-button').addEventListener('click', showMenu);
+$('help-training').addEventListener('click', () => { closeDialog(views.help); start('training'); }); $('again-button').addEventListener('click', () => { closeDialog(views.results); if (state.mode === 'contest') openDialog(views.contest); else if (state.mode === 'online') openDialog(views.online); else start(game.mode); }); $('result-menu-button').addEventListener('click', showMenu);
 $('share-button').addEventListener('click', async () => { const text = `I scored ${formatScore(game.score)} in Paper Fury. ${game.bestCombo} hit combo, ${game.accuracy}% accuracy.`; try { await navigator.clipboard.writeText(text); $('share-button').textContent = 'Copied to clipboard'; setTimeout(() => $('share-button').textContent = 'Copy result', 1300); } catch { window.prompt('Copy your result:', text); } });
-document.querySelectorAll('[data-record-mode]').forEach(button => button.addEventListener('click', () => { state.recordMode = button.dataset.recordMode; document.querySelectorAll('[data-record-mode]').forEach(other => { const selected = other === button; other.classList.toggle('selected', selected); other.setAttribute('aria-pressed', String(selected)); }); populateRecords(); }));
+for (const [group, key] of [['record-mode', 'recordMode'], ['record-period', 'recordPeriod']]) {
+  document.querySelectorAll(`[data-${group}]`).forEach(button => button.addEventListener('click', () => {
+    state[key] = button.dataset[key];
+    document.querySelectorAll(`[data-${group}]`).forEach(other => { const selected = other === button; other.classList.toggle('selected', selected); other.setAttribute('aria-pressed', String(selected)); });
+    populateRecords();
+  }));
+}
+const tactileGroups = '.menu-main-actions, .primary-button, .touch-moves, .touch-movement, .play-button, .logo-button';
+document.addEventListener('pointerdown', event => {
+  const button = event.target?.closest?.('button');
+  if (!button || button.disabled) return;
+  const primary = !!button.closest(tactileGroups);
+  buttonFeedback(button, event.clientX, event.clientY, primary);
+  if (event.pointerType === 'touch') navigator.vibrate?.(primary ? 10 : 6);
+});
+document.addEventListener('click', event => {
+  if (event.detail !== 0) return;
+  const button = event.target?.closest?.('button');
+  if (button && !button.disabled) buttonFeedback(button, undefined, undefined, !!button.closest(tactileGroups));
+});
+// Clicking either logo is playful feedback, never a page reload.
+$('logo-button').addEventListener('click', () => {
+  const logo = $('logo-button');
+  logo.classList.remove('pop');
+  void logo.offsetWidth;
+  logo.classList.add('pop');
+  setTimeout(() => logo.classList.remove('pop'), 460);
+});
+document.querySelector('.brand')?.addEventListener('click', event => { event.preventDefault(); audio.unlock(); audio.ui(true); });
+// Long-press on touch screens must not trigger Android's text-selection toolbar.
+document.addEventListener('contextmenu', event => {
+  if (!/^(INPUT|TEXTAREA)$/.test(event.target?.tagName || '')) event.preventDefault();
+});
+document.addEventListener('selectionchange', () => {
+  if (!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) window.getSelection()?.removeAllRanges();
+});
 document.addEventListener('keydown', event => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName || '') && event.key !== 'Escape') return;
   if (event.key === 'Enter' && game.status === 'menu' && !views.help.open && !views.settings.open && !views.records.open && !views.contest.open && !views.online.open) { event.preventDefault(); start('arcade'); return; }
   if (event.key === 'Escape') { if (game.status === 'playing') { event.preventDefault(); pause(); } else if (game.status === 'paused') { resume(); } return; }
   if (game.status !== 'playing' || views.settings.open || views.help.open || views.records.open || views.results.open || views.contest.open || views.pass.open || views.online.open) return;
@@ -257,12 +366,44 @@ document.addEventListener('keydown', event => {
   if (/^[a-z]$/i.test(event.key)) { event.preventDefault(); game.type(event.key); }
 });
 document.addEventListener('keyup', event => { if (event.key === 'Shift') game.input.guard = false; if (event.key === 'ArrowLeft') game.input.left = false; if (event.key === 'ArrowRight') game.input.right = false; });
-document.querySelectorAll('[data-hold]').forEach(button => { const key = button.dataset.hold; const down = event => { event.preventDefault(); game.input[key] = true; }; const up = event => { event.preventDefault(); game.input[key] = false; }; button.addEventListener('pointerdown', down); button.addEventListener('pointerup', up); button.addEventListener('pointercancel', up); button.addEventListener('pointerleave', up); });
-$('touch-dodge').addEventListener('pointerdown', event => { event.preventDefault(); game.dodge(); }); $('touch-target').addEventListener('pointerdown', event => { event.preventDefault(); game.cycleTarget(); }); $('touch-type').addEventListener('input', event => { const input = event.target; const latest = input.value.slice(-1); if (/^[a-z]$/i.test(latest)) game.type(latest); input.value = ''; });
-window.addEventListener('resize', () => renderer.resize()); window.addEventListener('blur', () => { game.input.left = false; game.input.right = false; game.input.guard = false; if (game.status === 'playing' && state.mode !== 'online') pause(); });
+const touchType = $('touch-type');
+let deferredInstall = null;
+const standalone = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+if (!window.PORTAL_BUILD && !standalone()) {
+  window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); deferredInstall = event; $('install-button').classList.remove('hidden'); });
+  window.addEventListener('appinstalled', () => { deferredInstall = null; $('install-button').classList.add('hidden'); $('install-hint').classList.add('hidden'); });
+  if (/iPad|iPhone|iPod/.test(navigator.userAgent)) $('install-hint').classList.remove('hidden');
+}
+$('install-button').addEventListener('click', async () => {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  await deferredInstall.userChoice.catch(() => {});
+  deferredInstall = null;
+  $('install-button').classList.add('hidden');
+});
+document.querySelectorAll('[data-hold]').forEach(button => { const key = button.dataset.hold; const down = event => { event.preventDefault(); game.input[key] = true; }; const up = event => { event.preventDefault(); game.input[key] = false; if (isTouch() && game.status === 'playing') focusTouchInput(); }; button.addEventListener('pointerdown', down); button.addEventListener('pointerup', up); button.addEventListener('pointercancel', up); button.addEventListener('pointerleave', up); });
+$('touch-dodge').addEventListener('pointerdown', event => { event.preventDefault(); game.dodge(); if (game.status === 'playing') focusTouchInput(); });
+$('touch-target').addEventListener('pointerdown', event => { event.preventDefault(); game.cycleTarget(); if (game.status === 'playing') focusTouchInput(); });
+function pulseDodgeButton() {
+  const button = $('touch-dodge');
+  button.classList.add('fired');
+  clearTimeout(pulseDodgeButton.timer);
+  pulseDodgeButton.timer = setTimeout(() => button.classList.remove('fired'), 180);
+}
+touchType.addEventListener('input', event => {
+  const added = event.data || touchType.value;
+  touchType.value = '';
+  // A lone space from the phone keyboard dodges; spaces inside a suggested-word insertion do not.
+  if (added === ' ') { if (game.dodge()) pulseDodgeButton(); return; }
+  for (const char of added) if (/^[a-z]$/i.test(char)) game.type(char);
+});
+touchType.addEventListener('blur', () => { if (isTouch() && game.status === 'playing' && !document.querySelector('dialog[open]')) setTimeout(focusTouchInput, 120); });
+window.addEventListener('resize', resizeViewport); window.addEventListener('orientationchange', () => setTimeout(resizeViewport, 120));
+window.visualViewport?.addEventListener('resize', resizeViewport); window.visualViewport?.addEventListener('scroll', resizeViewport);
+window.addEventListener('blur', () => { game.input.left = false; game.input.right = false; game.input.guard = false; if (game.status === 'playing' && state.mode !== 'online') pause(); });
 setSoundButton(); setThemeButton(); $('volume').value = String(Math.round(audio.volume * 100)); setStage(0); showMenu();
 const inviteCode = new URLSearchParams(location.search).get('join');
 if (inviteCode) { $('online-code').value = inviteCode.toUpperCase().slice(0, 8); setTimeout(() => openDialog(views.online), 500); }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
-setTimeout(() => { views.loading.classList.add('hidden'); canvas.focus(); }, 450);
+if (!window.PORTAL_BUILD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+setTimeout(() => { views.loading.classList.add('hidden'); resizeViewport(); if (!isTouch()) canvas.focus(); }, 450);
 raf = requestAnimationFrame(stepFrame);
