@@ -1,9 +1,12 @@
 import { test, expect } from '@playwright/test';
 
+async function waitForBoot(page) { await expect(page.locator('#boot-loader')).toHaveCount(0, { timeout: 6000 }); }
+
 test('the new game loads and starts a combat run', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
+  await waitForBoot(page);
   await expect(page.locator('#loading-screen')).toHaveClass(/hidden/);
   await expect(page.locator('#game-title')).toContainText('PAPER');
   await page.getByRole('button', { name: /LET’S MAKE A SCENE/i }).click();
@@ -22,6 +25,7 @@ test('the new game loads and starts a combat run', async ({ page }) => {
 
 test('the dojo exposes an original tutorial and mobile typing field', async ({ page }) => {
   await page.goto('/');
+  await waitForBoot(page);
   await page.getByRole('button', { name: /Enter the dojo/i }).click();
   await expect(page.locator('#training-note')).not.toHaveClass(/hidden/);
   await expect(page.locator('#lesson-title')).toHaveText(/Your words hit hard/i);
@@ -30,6 +34,7 @@ test('the dojo exposes an original tutorial and mobile typing field', async ({ p
 
 test('theme and multiplayer setup controls are available', async ({ page }) => {
   await page.goto('/');
+  await waitForBoot(page);
   await page.getByRole('button', { name: /Switch to light theme/i }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.getByRole('button', { name: /2-player local/i }).click();
@@ -45,8 +50,22 @@ test('theme and multiplayer setup controls are available', async ({ page }) => {
   await expect(page.locator('#period-label')).toContainText('WEEK');
 });
 
+test('boot loader shows the logo, morphs into a stepped pixel-liquid bar, then clears', async ({ page }) => {
+  await page.route('**/assets/logo.png', async route => {
+    await new Promise(resolve => setTimeout(resolve, 800));
+    await route.continue();
+  });
+  await page.goto('/');
+  await expect(page.locator('#boot-loader')).toBeVisible();
+  await expect(page.locator('#boot-loader')).toHaveClass(/morph/, { timeout: 1500 });
+  const easing = await page.locator('#boot-loader .boot-fill').evaluate(el => getComputedStyle(el).animationTimingFunction);
+  expect(easing).toContain('steps(');
+  await expect(page.locator('#boot-loader')).toHaveCount(0, { timeout: 6000 });
+});
+
 test('big logo has cubic-bezier hover and clicking either logo does not reload the page', async ({ page }) => {
   await page.goto('/');
+  await waitForBoot(page);
   const easing = await page.locator('#logo-button img').evaluate(el => getComputedStyle(el).transitionTimingFunction);
   expect(easing).toContain('cubic-bezier');
   await page.evaluate(() => { window.logoClickSentinel = 'alive'; });
@@ -60,6 +79,7 @@ test('big logo has cubic-bezier hover and clicking either logo does not reload t
 
 test('desktop stage picker is visible, clickable and updates the chosen world', async ({ page }) => {
   await page.goto('/');
+  await waitForBoot(page);
   for (const stage of ['0', '1', '2']) {
     const button = page.locator(`[data-stage="${stage}"]`);
     await expect(button).toBeVisible();
@@ -77,6 +97,7 @@ test('desktop stage picker is visible, clickable and updates the chosen world', 
 
 test('buttons have resting ledge depth, press travel and click ripple', async ({ page }) => {
   await page.goto('/');
+  await waitForBoot(page);
   const ledges = await page.evaluate(() => ['.play-button', '.training-button', '#time-button', '#local-button', '.stage-option'].map(selector => {
     const style = getComputedStyle(document.querySelector(selector));
     return { selector, shadow: style.boxShadow, overflow: style.overflow };
@@ -90,8 +111,8 @@ test('buttons have resting ledge depth, press travel and click ripple', async ({
   await page.mouse.down();
   const pressedShadow = await page.locator('#help-button').evaluate(el => getComputedStyle(el).boxShadow);
   expect(pressedShadow).not.toContain('0 4px');
-  await page.mouse.up();
   expect(await page.locator('#help-button .pf-ripple').count()).toBeGreaterThan(0);
+  await page.mouse.up();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Switch to light theme/i }).click();
   const lightEdge = await page.locator('#time-button').evaluate(el => getComputedStyle(el).boxShadow);
@@ -103,6 +124,7 @@ test.describe('mobile phone', () => {
 
   test('all menu modes are legible and reachable', async ({ page }) => {
     await page.goto('/');
+  await waitForBoot(page);
     for (const name of [/LET’S MAKE A SCENE/i, /Enter the dojo/i, /90-second rush/i, /Personal bests/i, /2-player local/i, /Online room/i, /Hillside/i, /Deskspace/i, /Afterhours/i]) {
       const button = page.getByRole('button', { name });
       await expect(button).toBeVisible();
@@ -116,6 +138,7 @@ test.describe('mobile phone', () => {
 
   test('touch move buttons and native typing field drive combat', async ({ page }) => {
     await page.goto('/');
+  await waitForBoot(page);
     await page.getByRole('button', { name: /LET’S MAKE A SCENE/i }).click();
     await expect(page.locator('#touch-controls')).not.toHaveClass(/hidden/);
     await page.locator('[data-touch-move="launch"]').click();
@@ -129,6 +152,7 @@ test.describe('mobile phone', () => {
 
   test('menu and touch buttons have tactile depth and thumb-sized targets', async ({ page }) => {
     await page.goto('/');
+  await waitForBoot(page);
     const buttons = ['.training-button', '#time-button', '#records-button', '#local-button', '#online-button', '.stage-option'];
     for (const selector of buttons) {
       const info = await page.locator(selector).first().evaluate(el => ({ height: el.getBoundingClientRect().height, shadow: getComputedStyle(el).boxShadow }));
@@ -144,6 +168,7 @@ test.describe('mobile phone', () => {
 
   test('phone space bar dodges without triggering on suggested words', async ({ page }) => {
     await page.goto('/');
+  await waitForBoot(page);
     await page.getByRole('button', { name: /LET’S MAKE A SCENE/i }).click();
     const stamina = () => page.locator('#stamina-fill').evaluate(el => parseFloat(el.style.width));
     await page.locator('#touch-type').evaluate(el => {
@@ -161,6 +186,7 @@ test.describe('mobile phone', () => {
 
   test('long-press text selection and context menu are suppressed', async ({ page }) => {
     await page.goto('/');
+  await waitForBoot(page);
     await page.getByRole('button', { name: /LET’S MAKE A SCENE/i }).click();
     const selectable = await page.evaluate(() => ({
       button: getComputedStyle(document.querySelector('.touch-movement button')).userSelect,
@@ -180,6 +206,7 @@ test.describe('mobile phone', () => {
 
   test('declares installable PWA metadata', async ({ page }) => {
     await page.goto('/');
+  await waitForBoot(page);
     const pwa = await page.evaluate(() => ({
       manifest: document.querySelector('link[rel="manifest"]')?.getAttribute('href'),
       appleIcon: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href'),

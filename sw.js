@@ -1,4 +1,4 @@
-const CACHE = 'paper-fury-v11';
+const CACHE = 'paper-fury-v12';
 const APP_SHELL = [
   './', './index.html', './style.css', './game.js', './manifest.webmanifest',
   './assets/icon-180.png', './assets/icon-192.png', './assets/icon-512.png', './assets/logo.png',

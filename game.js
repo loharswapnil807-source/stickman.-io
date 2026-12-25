@@ -406,4 +406,22 @@ const inviteCode = new URLSearchParams(location.search).get('join');
 if (inviteCode) { $('online-code').value = inviteCode.toUpperCase().slice(0, 8); setTimeout(() => openDialog(views.online), 500); }
 if (!window.PORTAL_BUILD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 setTimeout(() => { views.loading.classList.add('hidden'); resizeViewport(); if (!isTouch()) canvas.focus(); }, 450);
+// Logo → pixel-liquid loading bar → menu, with a hard timeout so slow embeds never stall.
+const bootLoader = $('boot-loader');
+if (bootLoader) {
+  const settle = src => new Promise(resolve => {
+    const img = new Image();
+    const done = () => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(resolve);
+    img.onload = done; img.onerror = resolve;
+    img.src = src;
+    setTimeout(resolve, 2500);
+  });
+  requestAnimationFrame(() => setTimeout(() => bootLoader.classList.add('morph'), 260));
+  Promise.all(['assets/logo.png', 'assets/icon-192.png'].map(settle)).then(() => {
+    setTimeout(() => {
+      bootLoader.classList.add('done');
+      setTimeout(() => { bootLoader.classList.add('hide'); setTimeout(() => bootLoader.remove(), 280); }, 240);
+    }, 700);
+  });
+}
 raf = requestAnimationFrame(stepFrame);

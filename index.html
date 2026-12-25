@@ -12,9 +12,35 @@
   <title>Paper Fury — a keyboard-powered brawler</title>
   <link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
   <link rel="manifest" href="manifest.webmanifest?v9">
+  <link rel="preload" as="image" href="assets/icon-192.png">
+  <link rel="preload" as="image" href="assets/logo.png">
+  <style>
+    html,body{background:#202b28;margin:0;color:#d7f578}
+    #boot-loader{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:#202b28;font-family:'Trebuchet MS','Segoe UI',sans-serif;color:#d7f578;transition:opacity .26s ease}
+    #boot-loader.hide{opacity:0;pointer-events:none}
+    #boot-loader .boot-logo{width:96px;height:96px;object-fit:cover;border:1px solid #d7f57888;box-shadow:0 4px 0 #0b1910;transform:rotate(-4deg) scale(.86);opacity:0;animation:boot-logo-in .3s cubic-bezier(.2,1.4,.35,1) forwards}
+    #boot-loader .boot-bar{position:relative;width:min(72vw,320px);height:22px;background:#0b1910;border:1px solid #d7f57866;box-shadow:0 4px 0 #050d08;overflow:hidden;opacity:0;transform:scaleX(.3) scaleY(1.8);transition:opacity .18s ease,transform .26s cubic-bezier(.2,1.3,.35,1)}
+    #boot-loader.morph .boot-logo{opacity:0;transform:rotate(-4deg) scale(.4) translateY(10px);transition:opacity .2s ease,transform .26s cubic-bezier(.4,0,1,1)}
+    #boot-loader.morph .boot-bar{opacity:1;transform:scaleX(1) scaleY(1)}
+    #boot-loader .boot-fill{position:absolute;left:2px;top:2px;bottom:2px;width:2px;background:repeating-linear-gradient(90deg,#d7f578 0 10px,#9fd84a 10px 12px);animation:boot-liquid 1.4s steps(24,end) infinite}
+    #boot-loader .boot-fill::after{content:'';position:absolute;right:-2px;top:-2px;bottom:-2px;width:12px;background:#f0ffb0;box-shadow:0 0 10px #d7f57899;animation:boot-crest .28s steps(2,end) infinite alternate}
+    #boot-loader.done .boot-fill{animation:none;width:calc(100% - 4px);transition:width .22s steps(24,end)}
+    #boot-loader.done .boot-fill::after{display:none}
+    #boot-loader .boot-label{font:700 10px 'Courier New',monospace;letter-spacing:.16em;color:#c7ddad;opacity:0;transition:opacity .2s ease}
+    #boot-loader.morph .boot-label{opacity:1}
+    @keyframes boot-logo-in{to{opacity:1;transform:rotate(-4deg) scale(1)}}
+    @keyframes boot-liquid{0%{width:2px}100%{width:calc(100% - 4px)}}
+    @keyframes boot-crest{from{transform:translateY(-2px)}to{transform:translateY(2px)}}
+    @media (prefers-reduced-motion:reduce){#boot-loader .boot-logo,#boot-loader .boot-fill,#boot-loader .boot-fill::after{animation:none}#boot-loader .boot-logo{opacity:1;transform:rotate(-4deg) scale(1)}#boot-loader .boot-bar{opacity:1;transform:none}#boot-loader .boot-fill{width:calc(100% - 4px)}}
+  </style>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div id="boot-loader" aria-live="polite" aria-label="Loading Paper Fury">
+    <img class="boot-logo" src="assets/icon-192.png" alt="" width="96" height="96">
+    <div class="boot-bar"><div class="boot-fill"></div></div>
+    <span class="boot-label">FOLDING YOUR WORLD…</span>
+  </div>
   <a class="skip-link" href="#play-button">Skip to play</a>
   <div class="desktop">
     <header class="desktop-bar">
