@@ -3,7 +3,7 @@
 > **Your keyboard. Their problem.**
 
 [![Deploy to GitHub Pages](https://github.com/loharswapnil807-source/stickman.-io/actions/workflows/pages.yml/badge.svg)](https://github.com/loharswapnil807-source/stickman.-io/actions/workflows/pages.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: MIT + NO CLAUDE](https://img.shields.io/badge/License-MIT%20%2B%20NO%20CLAUDE-blue.svg)](LICENSE)
 [![Live Demo](https://img.shields.io/badge/Live-Demo-brightgreen)](https://loharswapnil807-source.github.io/stickman.-io/)
 [![JavaScript](https://img.shields.io/badge/JavaScript-Vanilla%20ES%20Modules-f7df1e?logo=javascript&logoColor=black)](package.json)
 [![Canvas 2D](https://img.shields.io/badge/Rendering-Canvas%202D-2b2b2b)](src/renderer.js)
@@ -123,7 +123,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Small changes are welcome: new words, mo
 
 ## License
 
-Code and original assets are released under the [MIT License](LICENSE).
+Released under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE).
 
 ---
 
